@@ -2,9 +2,9 @@
 
 Regeln:
 - Seit 19.11.2026 arbeiten die Teams selbstständig. „Betreuer“ ist hier nur noch der Name der Rolle
-  „lokale Oberfläche am Mac Mini“, die auch Teams bedienen. Die Feldwerte `rolle: "betreuer"` und
+  „lokale Oberfläche am Server-Rechner“, die auch Teams bedienen. Die Feldwerte `rolle: "betreuer"` und
   `von: "Betreuer"` bleiben aus Gründen der Verträglichkeit unverändert.
-- **Betreuer** ist, wer am Mac Mini selbst arbeitet (Verbindung von 127.0.0.1/::1, Host localhost, Kopfzeile
+- **Betreuer** ist, wer am Server-Rechner selbst arbeitet (Verbindung von 127.0.0.1/::1, Host localhost, Kopfzeile
   ``X-Kinova: 1``, kein Team-Schlüssel). Er darf alles, auch Home speichern, kalibrieren und Fehler quittieren.
 - **Teams** schicken den Team-Schlüssel in ``X-Kinova-Schluessel``. Ohne gültigen Schlüssel gibt es nur 401.
 - Bewegen darf immer nur **ein** Team: das mit dem Fahrrecht (``X-Kinova-Fahrrecht``, eine zufällige Marke). Das
@@ -172,7 +172,7 @@ class Netzzugang:
         """Prüft Freigabe und Fahrrecht vor einer Bewegung; danach ``fahren_beenden`` aufrufen."""
         with self._sperre:
             if not self.freigabe:
-                raise NichtErlaubt("Fahren übers Netz ist nicht freigegeben (am Mac Mini „Fahren für Teams "
+                raise NichtErlaubt("Fahren übers Netz ist nicht freigegeben (am Server-Rechner „Fahren für Teams "
                                    "freigeben“ einschalten)")
             f = self._pruefen(marke)
             f["laufend"] += 1
@@ -193,7 +193,7 @@ class Netzzugang:
             von = "Betreuer" if betreuer else (f["team"] if eigen else "anderes Team")
             self.letzter_stopp = {"t": time.time(), "zeit": time.strftime("%H:%M:%S"), "von": von}
             if f is not None and not eigen:
-                self._entziehen("STOPP am Mac Mini" if betreuer else "STOPP von einem anderen Team")
+                self._entziehen("STOPP am Server-Rechner" if betreuer else "STOPP von einem anderen Team")
 
     def stopp_hinweis(self, seit: float) -> str | None:
         """Klartext für eine Fahrt, die ein STOPP seit ``seit`` (time.time()) abgebrochen hat, sonst None."""
@@ -201,7 +201,7 @@ class Netzzugang:
         if s is None or s["t"] < seit:
             return None
         if s["von"] in ("Betreuer", "anderes Team"):
-            wer = "am Mac Mini" if s["von"] == "Betreuer" else "von einem anderen Team"
+            wer = "am Server-Rechner" if s["von"] == "Betreuer" else "von einem anderen Team"
             return (f"STOPP {wer} um {s['zeit']}. Am Arm ist kein Fehler. Euer Fahrrecht ist entzogen, für die "
                     "nächste Fahrt neu anmelden. Hängt ein Würfel im Greifer, mit ablegen() oder abstellen() wegbringen")
         return f"eigener STOPP um {s['zeit']}"
@@ -217,7 +217,7 @@ class Netzzugang:
 
     def entziehen(self) -> dict:
         with self._sperre:
-            f = self._entziehen("am Mac Mini im Dashboard")
+            f = self._entziehen("am Server-Rechner im Dashboard")
         if f is not None:
             self._anhalten()
         return self.status(betreuer=True)

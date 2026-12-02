@@ -44,9 +44,9 @@ Eure Programme startet ihr in einem zweiten Terminal, ebenfalls im Projektordner
 `verbindung.json` im Projektordner legt fest, mit welchem Server eure Programme sprechen. Ohne diese Datei
 verbinden sie sich mit der Simulation auf `127.0.0.1:8080` (Schlüssel `sim`).
 
-1. Euer Laptop ist im selben WLAN wie der Mac Mini am Arm.
+1. Euer Laptop ist im selben WLAN wie der Server-Rechner am Arm.
 2. Kopiert `kinova/verbindung.beispiel.json` in den Projektordner als `verbindung.json`. Tragt die Serveradresse
-   des Mac Mini mit `:8080`, den Team-Schlüssel und euren Teamnamen ein. Adresse und Schlüssel stehen in euren
+   des Server-Rechners mit `:8080`, den Team-Schlüssel und euren Teamnamen ein. Adresse und Schlüssel stehen in euren
    Geräteangaben. `verbindung.json` kommt nicht ins Git, weil der Schlüssel darin steht.
 3. Startet im Projektordner `.venv/bin/python kinova/beispiele/01_verbinden.py`. Steht dort „echter Arm“, seid ihr
    verbunden.
@@ -61,11 +61,11 @@ Ihr könnt Adresse und Schlüssel auch direkt angeben: `Roboter("192.168.0.20:80
 
 - Es fährt immer nur ein Team. Wer fahren will, holt sich das **Fahrrecht**. `with Roboter() as r:` macht das
   automatisch und gibt es am Ende wieder ab. Nach einer Minute ohne Befehl verfällt das Fahrrecht.
-- Fahren über das Netz geht nur, wenn am Mac Mini in der lokalen Oberfläche „Fahren für Teams freigeben“
+- Fahren über das Netz geht nur, wenn am Server-Rechner in der lokalen Oberfläche „Fahren für Teams freigeben“
   eingeschaltet ist. Das ist eine Servereinstellung, keine Freigabe einzelner Versuche. `01_verbinden.py` zeigt sie
-  als `Fahren freigegeben`. Mit vollem Zugang zum Mac Mini schaltet ihr sie bei Bedarf selbst ein.
+  als `Fahren freigegeben`. Mit vollem Zugang zum Server-Rechner schaltet ihr sie bei Bedarf selbst ein.
 - **Strg-C** in eurem Programm hält den Arm an. `r.stopp()` geht immer, auch ohne Fahrrecht.
-- Drückt jemand am Mac Mini oder ein anderes Team STOPP, verliert ihr das Fahrrecht. Euer Programm bricht dann beim
+- Drückt jemand am Server-Rechner oder ein anderes Team STOPP, verliert ihr das Fahrrecht. Euer Programm bricht dann beim
   nächsten Befehl mit `KeinZugang` ab. Prüft, was passiert ist, und startet neu.
 - Bricht eine Fahrt ab (STOPP, Gelenkanschlag, Kollision), kommt `Abgelehnt`. Der Arm steht dann irgendwo zwischen
   Start und Ziel. Lest vor dem nächsten Befehl die Pose.
@@ -76,7 +76,7 @@ Ihr könnt Adresse und Schlüssel auch direkt angeben: `Roboter("192.168.0.20:80
   werden vorher auf Kollisionen simuliert. Bei einer Ablehnung bleibt der Arm stehen und ihr bekommt den Grund.
 - Hängt ein Würfel im Greifer, hält der Server auch den Würfel über dem Tisch. Das gilt nur, wenn ihr mit
   `r.greifen()` gegriffen habt. Von Hand mit `r.schliessen()` gegriffene Würfel kennt er nicht.
-- Meldet der Arm einen Fehler, prüft den Grund. Quittiert ihn danach am Mac Mini in der lokalen Oberfläche mit
+- Meldet der Arm einen Fehler, prüft den Grund. Quittiert ihn danach am Server-Rechner in der lokalen Oberfläche mit
   „Fehler quittieren“. Nach einem Not-Halt entriegelt ihr zuerst den Not-Halt.
 
 ## Koordinaten
@@ -121,7 +121,7 @@ Die Würfel tragen oben AprilTags der Familie 36h11 mit den IDs 200 bis 205. Die
 ## Wenn etwas schiefgeht
 
 **Fahrt abgebrochen** (`Abgelehnt: … abgebrochen (CONTROL_MANUAL_STOP) – STOPP … um …`):
-- Jemand hat STOPP gedrückt. Die Meldung sagt, woher er kam: von der lokalen Oberfläche am Mac Mini, von einem
+- Jemand hat STOPP gedrückt. Die Meldung sagt, woher er kam: von der lokalen Oberfläche am Server-Rechner, von einem
   anderen Team oder von euch selbst (Strg-C).
 - Am Arm ist dann **kein Fehler**, nichts muss quittiert werden. Der Armzustand `ARMSTATE_SERVOING_MANUALLY_CONTROLLED`
   ist nach einem STOPP normal.
@@ -143,7 +143,7 @@ Arbeitsraum, Tischabstand oder Gelenkanschlag. Der Arm steht noch. Ziel ändern,
 **Keine Antwort vom Arm** (`HTTP 503: keine Antwort vom Arm …` oder `Verbindung zum Arm neu aufgebaut, Fahrt
 abgebrochen`): Die Verbindung zwischen Server und Arm ist abgerissen. Der Server baut sie nach wenigen Sekunden selbst
 neu auf und hält den Arm dabei an, wie bei einem STOPP. Dann weiter wie oben ab Schritt 1. Steht im Zustand
-`verbindungsfehler` länger als 15 s, Verbindung und Server am Mac Mini prüfen.
+`verbindungsfehler` länger als 15 s, Verbindung und Server auf dem Server-Rechner prüfen.
 - Solange die Verbindung weg ist, fährt der Arm eine laufende Fahrt zu Ende. Ein STOPP vom Rechner erreicht ihn in
   dieser Zeit nicht. Im Notfall drückt eure Person am Not-Halt den Not-Halt.
 

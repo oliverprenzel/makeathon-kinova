@@ -3,11 +3,11 @@
 
 Start (Zugangsdaten des Arms: kinova/README.md, Abschnitt „Lese-Skript“)::
 
-    kinova/.venv-kortex/bin/python kinova/dashboard/server.py            # nur am Mac Mini: http://127.0.0.1:8080
+    kinova/.venv-kortex/bin/python kinova/dashboard/server.py            # nur am Server-Rechner: http://127.0.0.1:8080
     kinova/.venv-kortex/bin/python kinova/dashboard/server.py --netz     # zusätzlich für Team-Laptops im Netz
     python kinova/dashboard/server.py --sim                              # Simulation ohne Arm und ohne Kortex-API
 
-Rollen (``netz.py``): **Betreuer** am Mac Mini selbst darf alles. **Teams** brauchen den Team-Schlüssel, zum Bewegen
+Rollen (``netz.py``): **Betreuer** am Server-Rechner selbst darf alles. **Teams** brauchen den Team-Schlüssel, zum Bewegen
 zusätzlich das Fahrrecht und die Freigabe des Betreuers.
 Schutz gegen fremde Webseiten im Browser des Betreuers: POST nur mit Kopfzeile ``X-Kinova: 1`` (Browser senden eigene
 Kopfzeilen nicht ohne CORS-Freigabe quer zu anderen Seiten; die CORS-Antwort erlaubt diese Kopfzeile nicht) und nur
@@ -40,7 +40,7 @@ if __name__ == "__main__":
 try:
     import numpy as np
 except ImportError:  # direkt mit ./server.py gestartet: das System-Python hat die Abhängigkeiten nicht
-    sys.exit("numpy fehlt. Am Mac Mini mit kinova/.venv-kortex/bin/python kinova/dashboard/server.py starten, im "
+    sys.exit("numpy fehlt. Am Server-Rechner mit kinova/.venv-kortex/bin/python kinova/dashboard/server.py starten, im "
              "Team-Paket erst pip install -r requirements.txt.")
 
 HIER = Path(__file__).resolve().parent
@@ -440,7 +440,7 @@ class Dashboard:
 TEAM_KOPF = "X-Kinova-Schluessel"
 FAHR_KOPF = "X-Kinova-Fahrrecht"
 # Stufen: lesen = Schlüssel genügt; fahrrecht = Schlüssel + Fahrrecht (verändert gemeinsame Erkennungsergebnisse);
-# fahren = zusätzlich Freigabe des Betreuers; betreuer = nur am Mac Mini selbst.
+# fahren = zusätzlich Freigabe des Betreuers; betreuer = nur am Server-Rechner selbst.
 LESEN, FAHRRECHT, FAHREN, BETREUER = "lesen", "fahrrecht", "fahren", "betreuer"
 
 
@@ -514,7 +514,7 @@ def handler_klasse(db: Dashboard, port: int, lokal=ist_lokal):
 
         def _host_ok(self) -> bool:
             # Lokaler Name mit beliebigem Port: auch ein SSH-Tunnel auf einen anderen lokalen Port (z. B. 18080,
-            # damit 8080 der Simulation bleibt) zählt als Mac Mini. DNS-Rebinding bleibt ausgeschlossen, weil dort der
+            # damit 8080 der Simulation bleibt) zählt als Server-Rechner. DNS-Rebinding bleibt ausgeschlossen, weil dort der
             # fremde Domainname im Host steht.
             host = self.headers.get("Host", "")
             name, _, port = host.rpartition(":")
@@ -620,7 +620,7 @@ def handler_klasse(db: Dashboard, port: int, lokal=ist_lokal):
                 if rolle == "betreuer":
                     return self._json(200, mit_hinweis(funktion(daten)))
                 if stufe == BETREUER:
-                    raise netz_mod.NichtErlaubt("nur direkt am Mac Mini möglich")
+                    raise netz_mod.NichtErlaubt("nur direkt am Server-Rechner möglich")
                 if stufe == FAHRRECHT:
                     nz.fahrrecht_pruefen(marke)
                 if stufe != FAHREN:

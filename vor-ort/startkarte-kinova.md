@@ -5,9 +5,9 @@ danach selbstständig am echten Arm ausführen. Ihr habt vollen Gerätezugang.
 
 **Team:** ____________________ **Datum:** ____________________ **Gerät:** ____________________
 
-**Serveradresse vom Mac Mini (ohne Port):** ____________________ **Freie Zielfelder:** ____________________
+**Serveradresse (ohne Port):** ____________________ **Freie Zielfelder:** ____________________
 
-Team-Schlüssel und Zugang zum Mac Mini erhaltet ihr mit den Geräteangaben. Jeder Teamname muss eindeutig sein.
+Team-Schlüssel und Zugang zum Server-Rechner erhaltet ihr mit den Geräteangaben. Jeder Teamname muss eindeutig sein.
 
 ## 0 Repository aktualisieren
 
@@ -72,10 +72,10 @@ Beispiel 04 kann sofort den Arm bewegen. Beobachtet Würfel 201, Greifen, Ablege
 ## 2 Mit dem echten Arm verbinden
 
 Beendet den lokalen Simulationsserver in Terminal 1 mit Strg+C. Verbindet euren Laptop
-mit dem vereinbarten WLAN. Der echte Arm wird vom zentralen Server am Mac Mini bedient.
+mit dem vereinbarten WLAN. Der echte Arm wird vom zentralen Server auf dem Server-Rechner bedient.
 Auf eurem Laptop startet ihr dafür keinen zweiten Armserver.
 
-Tragt in derselben `verbindung.json` die **Serveradresse des Mac Mini** vor `:8080`, den
+Tragt in derselben `verbindung.json` die **Serveradresse des Server-Rechners** vor `:8080`, den
 erhaltenen Team-Schlüssel und euren Teamnamen ein. Ersetzt die Platzhalter, bevor ihr die
 Datei speichert:
 
@@ -92,7 +92,7 @@ Datei speichert:
 ```
 
 - [ ] Richtiger Server und **echter Arm** werden angezeigt. Diese Prüfung bewegt nichts.
-- [ ] Beispiel 01 zeigt `Fahren freigegeben: True`. Steht dort `False`, schaltet ihr am Mac Mini
+- [ ] Beispiel 01 zeigt `Fahren freigegeben: True`. Steht dort `False`, schaltet ihr am Server-Rechner
   in der lokalen Oberfläche (dort `http://127.0.0.1:8080`) „Fahren für Teams freigeben“ ein.
   Fehlt euch dafür der Zugang, sprecht die Orga an.
 - [ ] Arbeitsbereich frei und freie Zielfelder geprüft.
@@ -105,7 +105,7 @@ Datei speichert:
 3. Würfel stellt ihr nur im Stillstand um.
 
 Bewegt sich der Arm unerwartet, drückt diese Person den Not-Halt. Klärt die Ursache.
-Erst danach entriegelt ihr den Not-Halt und quittiert am Mac Mini mit „Fehler quittieren“.
+Erst danach entriegelt ihr den Not-Halt und quittiert am Server-Rechner mit „Fehler quittieren“.
 
 Jetzt führt ihr Beispiel 04 am Gerät aus. Stimmt euch mit anderen Teams ab und prüft vorher
 die tatsächliche Würfel-ID und `ZIEL_MM` in der Datei. `(280.0, 70.0)` ist der Beispielwert

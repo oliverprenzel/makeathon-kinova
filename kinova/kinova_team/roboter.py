@@ -12,7 +12,7 @@ alles im Basis-Koordinatensystem des Roboters (x nach vorn, y nach links, z nach
 
 Jeder Befehl wartet, bis der Arm fertig ist. Strg-C hält den Arm an. Lehnt der Server einen Befehl ab oder bricht eine
 Fahrt ab (STOPP, Gelenkanschlag, Kollision), kommt ``Abgelehnt`` mit dem Grund. Der Arm steht dann irgendwo zwischen
-Start und Ziel: vor dem nächsten Befehl die Pose lesen. Drückt jemand am Mac Mini oder ein anderes Team STOPP,
+Start und Ziel: vor dem nächsten Befehl die Pose lesen. Drückt jemand am Server-Rechner oder ein anderes Team STOPP,
 verliert ihr das Fahrrecht und der nächste Befehl bringt ``KeinZugang``.
 """
 
@@ -211,7 +211,7 @@ class Roboter:
 
     def _fahren(self, pfad: str, daten: dict, zeitlimit_s: float | None = None) -> dict:
         """Befehl, der Fahrrecht braucht: bei Bedarf erst anmelden, nach verfallenem Fahrrecht einmal erneut. Ein
-        entzogenes Fahrrecht (STOPP, Entzug am Mac Mini) wird nicht automatisch neu geholt. Abgebrochene Fahrten → Abgelehnt."""
+        entzogenes Fahrrecht (STOPP, Entzug am Server-Rechner) wird nicht automatisch neu geholt. Abgebrochene Fahrten → Abgelehnt."""
         if self._fahrrecht is None:
             self.anmelden()
         try:
@@ -236,7 +236,7 @@ class Roboter:
             raise
         self._fahrrecht = antwort["fahrrecht"]
         if not antwort.get("freigabe"):
-            print("Hinweis: Fahren ist noch nicht freigegeben. Am Mac Mini „Fahren für Teams freigeben“ einschalten.")
+            print("Hinweis: Fahren ist noch nicht freigegeben. Am Server-Rechner „Fahren für Teams freigeben“ einschalten.")
 
     def abmelden(self) -> None:
         if self._fahrrecht:
@@ -285,7 +285,7 @@ class Roboter:
     def letzter_stopp(self) -> dict | None:
         """Letzter STOPP am Server: {"zeit": "14:27:53", "von": "Betreuer" | "anderes Team" | Teamname} oder None.
 
-        Der feste Wert "Betreuer" heißt: STOPP in der lokalen Oberfläche am Mac Mini gedrückt, egal von wem."""
+        Der feste Wert "Betreuer" heißt: STOPP in der lokalen Oberfläche am Server-Rechner gedrückt, egal von wem."""
         return (self.zustand().get("netz") or {}).get("letzter_stopp")
 
     def bild(self, kamera: str = "farbe") -> Bild:

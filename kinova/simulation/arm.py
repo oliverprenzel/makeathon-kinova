@@ -297,7 +297,7 @@ class Arm:
         """Verbindung von Hand neu aufbauen (Betreuer), statt den Server neu zu starten."""
         if self._neu_verbinden is None:
             raise BewegungAbgelehnt("Neuaufbau ist hier nicht eingerichtet (Simulation)")
-        ok = self.verbindung_erneuern("am Mac Mini von Hand ausgelöst")
+        ok = self.verbindung_erneuern("am Server-Rechner von Hand ausgelöst")
         return {"ok": ok, "nr": self.verbindung_nr, "fehler": None if ok else self._neuaufbau_fehler}
 
     def verbindung_erneuern(self, grund: str) -> bool:
@@ -697,7 +697,7 @@ class Arm:
         als 15 mm über ``oben_z`` fahren dürfen, solange sie waagerecht näher als radius + 60 mm sind.
         Das Ende ist auf wenige mm genau (Nennmodell). Genau sitzende Ziele danach mit ``pose_anfahren``."""
         if not self.ist_schnell():
-            raise BewegungAbgelehnt("vorberechnete Bahnen nur im Schnellbetrieb der lokalen Oberfläche am Mac Mini")
+            raise BewegungAbgelehnt("vorberechnete Bahnen nur im Schnellbetrieb der lokalen Oberfläche am Server-Rechner")
         if not posen or not all(np.all(np.isfinite(t)) for t in posen):
             raise BewegungAbgelehnt("Bahn enthält ungültige Zahlen")
         gp = 1.0 if greifer_position is None else greifer_position
