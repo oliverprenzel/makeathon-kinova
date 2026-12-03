@@ -415,3 +415,13 @@ class Roboter:
             daten = {"wuerfel": [{"id": w["id"], "x_m": w["x_mm"] / 1000.0, "y_m": w["y_mm"] / 1000.0,
                                   "gier_deg": w.get("gier_deg", 0.0)} for w in wuerfel]}
         return self._anfrage("/api/sim/szene", daten)
+
+    def sim_stein(self, x_mm: float, y_mm: float, gier_deg: float = 0.0,
+                  masse_mm: tuple[float, float, float] | None = None) -> dict:
+        """Einen Jengastein (Quader ohne Tag, Standard 75 × 25 × 15 mm) bei (x, y) ablegen (nur Simulation). Er
+        landet auf dem Tisch oder auf dem, was dort liegt, zum Beispiel einem Würfel als Sockel. gier_deg: Richtung
+        der Längsachse. Liefert ID und Mitte des Steins."""
+        daten: dict = {"x_m": x_mm / 1000.0, "y_m": y_mm / 1000.0, "gier_deg": gier_deg}
+        if masse_mm is not None:
+            daten["masse_m"] = [v / 1000.0 for v in masse_mm]
+        return self._anfrage("/api/sim/stein", daten)

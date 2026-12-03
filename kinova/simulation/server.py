@@ -488,6 +488,8 @@ def handler_klasse(db: Dashboard, port: int, lokal=ist_lokal):
     }
     if getattr(db, "sim_szene", None) is not None:
         routen["/api/sim/szene"] = (db.sim_szene, LESEN)  # nur in der Simulation: Würfel neu hinlegen
+    if getattr(db, "sim_stein", None) is not None:
+        routen["/api/sim/stein"] = (db.sim_stein, LESEN)  # nur in der Simulation: Jengastein ablegen (Magazin)
     bestaetigung = {"/api/wuerfel/greifen", "/api/wuerfel/abstellen", "/api/wuerfel/ablegen", "/api/wuerfel/ablauf",
                     "/api/wuerfel/stapeln"}
 

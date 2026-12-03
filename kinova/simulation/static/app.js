@@ -170,8 +170,8 @@ ${n.ereignisse.slice(-4).map((e) => `${e.zeit} ${e.text}`).join('\n')}` : '');
   for (const w of (sim && sim.wuerfel) || []) {
     gesehen.add(w.id);
     if (!simWuerfel[w.id]) { simWuerfel[w.id] = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), holz); szene.add(simWuerfel[w.id]); }
-    const m = simWuerfel[w.id]; const k = w.kante_mm / 1000;
-    m.scale.set(k, k, k); m.position.set(...w.mitte_mm.map((v) => v / 1000)); m.rotation.set(0, 0, w.gier_deg * Math.PI / 180);
+    const m = simWuerfel[w.id]; const k = (w.masse_mm || [w.kante_mm, w.kante_mm, w.kante_mm]).map((v) => v / 1000);
+    m.scale.set(...k); m.position.set(...w.mitte_mm.map((v) => v / 1000)); m.rotation.set(0, 0, w.gier_deg * Math.PI / 180);
   }
   for (const [id, m] of Object.entries(simWuerfel)) m.visible = gesehen.has(Number(id));
 }

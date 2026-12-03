@@ -38,6 +38,7 @@ Eure Programme startet ihr in einem zweiten Terminal, ebenfalls im Projektordner
 | `06_eigenes_dashboard.html` | eigene Bedienseite im Browser |
 | `07_bilder_speichern.py` | Farb- und Tiefenbild speichern und ansehen, Bildpunkt umrechnen |
 | `08_eigener_turm.py` | Turm aus den Grundbausteinen bauen und wieder abbauen, ohne Tags |
+| `10_jenga_turm.py` | Jenga-Turm mit beliebig vielen Lagen aus einem Magazin stapeln (`--lagen N`), Magazin und Turm auf Würfeln als Sockel |
 
 ## Mit dem echten Arm verbinden
 
@@ -115,6 +116,7 @@ Richtung, in der die Finger schließen (0° = entlang x).
 | `r.stapeln()` | alle Würfel im Arbeitsbereich zu Türmen aus höchstens drei Würfeln stapeln |
 | `r.stopp()` | sofort anhalten |
 | `r.sim_szene(zufall=3)`, `r.sim_szene(wuerfel=[…])` | nur Simulation: Würfel zufällig oder an feste Stellen legen |
+| `r.sim_stein(x_mm, y_mm, gier_deg=0)` | nur Simulation: einen Jengastein (75 × 25 × 15 mm, ohne Tag) ablegen, auf den Tisch oder auf das, was dort liegt |
 
 Die Würfel tragen oben AprilTags der Familie 36h11 mit den IDs 200 bis 205. Die schwarze Kante ist 36 mm lang.
 

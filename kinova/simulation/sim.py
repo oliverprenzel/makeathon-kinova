@@ -10,6 +10,9 @@ Nachgebildet:
 - **Greifer:** ganzer Hub in ``GREIFER_HUB_S``; ein Würfel zwischen den Fingern hält sie an und hängt dann im Greifer.
 - **Würfel:** Kante wie ``--wuerfel-mm``, oben ein AprilTag 36h11 (Sticker 45 mm, schwarze Kante 36 mm, IDs 200–205).
   Beim Loslassen fällt ein Würfel senkrecht auf den Tisch oder auf den Würfel darunter.
+- **Jengasteine:** Quader ohne Tag (Standard 75 × 25 × 15 mm, IDs ab 1000), einzeln abgelegt mit ``/api/sim/stein``
+  wie aus einem Magazin. Greifen über Länge oder Breite; beim Loslassen liegt ein Stein auf dem Höchsten, das seine
+  Grundfläche überdeckt (Trennachsentest), und bleibt waagerecht.
 - **Kameras:** Farb- und Tiefenbild per Strahlverfolgung, Kinovas Vorgabe-Intrinsik, Nennmaße der Hand-Auge-Kette.
 - **Kollision:** Fingerspitzen oder Flansch im Tisch, Finger in einem Würfel oder der gehaltene Würfel im Tisch/in einem
   anderen Würfel versetzen den Arm in den Fehlerzustand. Quittieren kann nur der Betreuer (Dashboard der Simulation).
@@ -196,12 +199,28 @@ def kortex_sim(welt: SimWelt) -> dict:
 # --- Welt ---------------------------------------------------------------------------------------------------------
 
 
+JENGA_MASSE_M = (0.075, 0.025, 0.015)  # Jengastein: Länge, Breite, Höhe (Standardmaße)
+STEIN_ID_START = 1000  # Quader (Jengasteine) bekommen IDs ab hier und tragen keinen AprilTag
+
+
 @dataclass
 class SimWuerfel:
+    """Würfel mit AprilTag oben oder, mit ``masse_m``, ein Quader ohne Tag (Jengastein)."""
+
     id: int
     mitte: np.ndarray  # Mittelpunkt in der Basis (m)
     kante_m: float
     r: np.ndarray = field(default_factory=lambda: np.eye(3))  # Lage (z oben, solange er nicht im Greifer hängt)
+    masse_m: tuple[float, float, float] | None = None  # Quader: Länge (lokal x), Breite (y), Höhe (z)
+
+    @property
+    def quader(self) -> bool:
+        return self.masse_m is not None
+
+    @property
+    def halb(self) -> np.ndarray:
+        """Halbe Kantenlängen entlang der lokalen Achsen x, y, z."""
+        return np.asarray(self.masse_m, dtype=float) / 2 if self.quader else np.full(3, self.kante_m / 2)
 
     @property
     def gier_deg(self) -> float:
@@ -213,11 +232,36 @@ class SimWuerfel:
     def enthaelt(self, p: np.ndarray, rand_m: float = 0.001) -> np.ndarray:
         """Welche Punkte (N×3) liegen im Würfel (um ``rand_m`` verkleinert)?"""
         lokal = (np.atleast_2d(p) - self.mitte) @ self.r
-        return np.all(np.abs(lokal) < self.kante_m / 2 - rand_m, axis=1)
+        return np.all(np.abs(lokal) < self.halb - rand_m, axis=1)
 
     def als_dict(self) -> dict:
-        return {"id": self.id, "mitte_mm": [round(float(v) * 1000, 1) for v in self.mitte],
-                "gier_deg": round(self.gier_deg, 1), "kante_mm": round(self.kante_m * 1000, 1)}
+        d = {"id": self.id, "mitte_mm": [round(float(v) * 1000, 1) for v in self.mitte],
+             "gier_deg": round(self.gier_deg, 1), "kante_mm": round(self.kante_m * 1000, 1)}
+        if self.quader:
+            d["masse_mm"] = [round(v * 1000, 1) for v in self.masse_m]
+        return d
+
+
+def _grundflaeche(w: SimWuerfel, rand_m: float) -> np.ndarray:
+    """Ecken der Grundfläche (4×2) in der Basis, um ``rand_m`` verkleinert."""
+    hx, hy = w.halb[0] - rand_m, w.halb[1] - rand_m
+    return np.array([(x, y) for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]) @ w.r[:2, :2].T + w.mitte[:2]
+
+
+def _ueberlappen(a: SimWuerfel, b: SimWuerfel) -> bool:
+    """Liegen die Grundflächen übereinander? Würfel unter sich wie bisher (Mittenabstand), mit Quadern genau
+    (Trennachsentest der beiden gedrehten Rechtecke, je 1 mm verkleinert)."""
+    if not (a.quader or b.quader):
+        return math.hypot(*(a.mitte[:2] - b.mitte[:2])) < 0.5 * (a.kante_m + b.kante_m)
+    pa, pb = _grundflaeche(a, 0.001), _grundflaeche(b, 0.001)
+    for ecken in (pa, pb):
+        for i in range(4):
+            kante = ecken[(i + 1) % 4] - ecken[i]
+            n = np.array([-kante[1], kante[0]])
+            sa, sb = pa @ n, pb @ n
+            if sa.max() <= sb.min() or sb.max() <= sa.min():
+                return False
+    return True
 
 
 def _gier(r: np.ndarray) -> np.ndarray:
@@ -371,10 +415,10 @@ class SimWelt:
     def t_ee(self) -> np.ndarray:
         return self.pose @ kin.invers(self.werkzeug)
 
-    def schnappschuss(self) -> tuple[np.ndarray, list[tuple[int, np.ndarray, float]]]:
-        """Armpose und Würfel (ID, Matrix, Kante) für die Kameras."""
+    def schnappschuss(self) -> tuple[np.ndarray, list[tuple[int, np.ndarray, np.ndarray]]]:
+        """Armpose und Würfel (ID, Matrix, halbe Kantenlängen x/y/z) für die Kameras."""
         with self.sperre:
-            return self.pose.copy(), [(w.id, w.matrix(), w.kante_m) for w in self.wuerfel]
+            return self.pose.copy(), [(w.id, w.matrix(), w.halb) for w in self.wuerfel]
 
     def info(self, wahrheit: bool) -> dict:
         with self.sperre:
@@ -565,17 +609,27 @@ class SimWelt:
             return self.gehalten[0], self.gehalten[2], True
         for w in self.wuerfel:
             c = (kin.invers(t_ee) @ np.append(w.mitte, 1.0))[:3]
-            h = w.kante_m / 2
-            if abs(c[1]) > h - 0.004:  # Polster müssen die Fläche treffen
+            hx, hy, hz = w.halb
+            if w.quader:
+                # Quader: Winkel zwischen Schließrichtung und Längsachse; greifen über Länge oder Breite
+                phi = (math.degrees(math.atan2(ex[1], ex[0])) - w.gier_deg + 90.0) % 180.0 - 90.0
+                cs, sn = abs(math.cos(math.radians(phi))), abs(math.sin(math.radians(phi)))
+                breite = 2 * (hx * cs + hy * sn)  # Ausdehnung in Schließrichtung
+                quer = hx * sn + hy * cs  # halbe Ausdehnung quer dazu
+                sicher = min(abs(phi), 90.0 - abs(phi)) <= GREIF_WINKEL_DEG
+            else:
+                phi = (math.degrees(math.atan2(ex[1], ex[0])) - w.gier_deg + 45.0) % 90.0 - 45.0
+                breite = w.kante_m * (abs(math.cos(math.radians(phi))) + abs(math.sin(math.radians(phi))))
+                quer = hx
+                sicher = abs(phi) <= GREIF_WINKEL_DEG
+            if abs(c[1]) > quer - 0.004:  # Polster müssen die Fläche treffen
                 continue
-            ueberlappung = min(unten, c[2] + h) - max(unten - FINGER_LAENGE_M, c[2] - h)
+            ueberlappung = min(unten, c[2] + hz) - max(unten - FINGER_LAENGE_M, c[2] - hz)
             if ueberlappung < 0.008:
                 continue
-            phi = (math.degrees(math.atan2(ex[1], ex[0])) - w.gier_deg + 45.0) % 90.0 - 45.0
-            breite = w.kante_m * (abs(math.cos(math.radians(phi))) + abs(math.sin(math.radians(phi))))
             if abs(c[0] - kin.GREIFER_MITTE_X_M) + breite / 2 > weite / 2 + 0.001:
                 continue
-            return w, breite, abs(phi) <= GREIF_WINKEL_DEG
+            return w, breite, sicher
         return None
 
     def _greifer_takt(self, dt: float) -> None:
@@ -609,7 +663,13 @@ class SimWelt:
         c = (kin.invers(t_ee) @ np.append(w.mitte, 1.0))[:3]
         c[0] = kin.GREIFER_MITTE_X_M  # die Finger schieben den Würfel in ihre Mitte, wie am Arm knapp neben die Achse
         w.mitte = (t_ee @ np.append(c, 1.0))[:3]
-        w.r = _gier(t_ee[:3, :3])  # Kanten parallel zu den Fingern
+        if w.quader:
+            # Quader: die Achse, die der Schließrichtung am nächsten liegt, richtet sich nach ihr aus
+            ee_gier = math.degrees(math.atan2(t_ee[1, 0], t_ee[0, 0]))
+            phi = (ee_gier - w.gier_deg + 90.0) % 180.0 - 90.0
+            w.r = kin.rot_z(math.radians(ee_gier - round(phi / 90.0) * 90.0))
+        else:
+            w.r = _gier(t_ee[:3, :3])  # Kanten parallel zu den Fingern
         self.gehalten = (w, kin.invers(t_ee) @ w.matrix(), breite)
 
     def _gehaltenen_mitfuehren(self) -> None:
@@ -623,14 +683,24 @@ class SimWelt:
         w, _, _ = self.gehalten
         self.gehalten = None
         w.r = _gier(w.r)
-        unterlage = TISCH_Z_M
-        for andere in self.wuerfel:
-            if andere is not w and math.hypot(*(andere.mitte[:2] - w.mitte[:2])) < 0.5 * (andere.kante_m + w.kante_m):
-                unterlage = max(unterlage, andere.mitte[2] + andere.kante_m / 2)
-        fall = w.mitte[2] - w.kante_m / 2 - unterlage
-        w.mitte = np.array([w.mitte[0], w.mitte[1], unterlage + w.kante_m / 2])
+        fall = self._absetzen(w)
         if fall > 0.01:
-            self.meldung = f"Würfel {w.id} aus {fall * 1000:.0f} mm Höhe fallen gelassen"
+            self.meldung = f"{'Stein' if w.quader else 'Würfel'} {w.id} aus {fall * 1000:.0f} mm Höhe fallen gelassen"
+
+    def _absetzen(self, w: SimWuerfel) -> float:
+        """Würfel oder Stein senkrecht auf den Tisch oder auf das Höchste darunter setzen; liefert die Fallhöhe.
+        Kein Kippen: ein Stein bleibt waagerecht liegen, sobald seine Grundfläche irgendetwas überdeckt."""
+        unterlage = TISCH_Z_M
+        unten = w.mitte[2] - w.halb[2]
+        for andere in self.wuerfel:
+            if andere is w or not _ueberlappen(andere, w):
+                continue
+            oben = andere.mitte[2] + andere.halb[2]
+            if (w.quader or andere.quader) and oben > unten + 0.005:
+                continue  # liegt höher (Quader): trägt nicht
+            unterlage = max(unterlage, oben)
+        w.mitte = np.array([w.mitte[0], w.mitte[1], unterlage + w.halb[2]])
+        return unten - unterlage
 
     # --- Kollision ------------------------------------------------------------------------------------------
     def _kollision_pruefen(self) -> str | None:
@@ -644,14 +714,15 @@ class SimWelt:
             if w is not gehalten and np.any(w.enthaelt(finger)):
                 return f"Finger stößt an Würfel {w.id}"
         if gehalten is not None:
-            h = gehalten.kante_m / 2
-            ecken = np.array([(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)])
-            ecken = np.vstack([ecken, [0.0, 0.0, -h]]) @ gehalten.r.T + gehalten.mitte
+            hx, hy, hz = gehalten.halb
+            ecken = np.array([(x, y, z) for x in (-hx, hx) for y in (-hy, hy) for z in (-hz, hz)])
+            ecken = np.vstack([ecken, [0.0, 0.0, -hz]]) @ gehalten.r.T + gehalten.mitte
+            name = "Stein" if gehalten.quader else "Würfel"
             if np.min(ecken[:, 2]) < TISCH_Z_M - 0.0005:
-                return f"Würfel {gehalten.id} stößt auf den Tisch"
+                return f"{name} {gehalten.id} stößt auf den Tisch"
             for w in self.wuerfel:
                 if w is not gehalten and np.any(w.enthaelt(ecken)):
-                    return f"Würfel {gehalten.id} stößt an Würfel {w.id}"
+                    return f"{name} {gehalten.id} stößt an {'Stein' if w.quader else 'Würfel'} {w.id}"
         return None
 
     # --- Szene (Team-API in der Simulation) -----------------------------------------------------------------
@@ -659,6 +730,21 @@ class SimWelt:
         with self.sperre:
             self.gehalten = None
             self.wuerfel = wuerfel
+
+    def stein_hinzu(self, x_m: float, y_m: float, gier_deg: float = 0.0,
+                    masse_m: tuple[float, float, float] = JENGA_MASSE_M) -> SimWuerfel:
+        """Einen Quader (Jengastein) bei (x, y) senkrecht von oben ablegen: auf den Tisch oder auf das, was dort
+        liegt (z. B. einen Würfel als Sockel). Wie ein Magazin an einer festen Greifposition."""
+        with self.sperre:
+            neue_id = max([w.id for w in self.wuerfel if w.quader] + [STEIN_ID_START - 1]) + 1
+            hoch = max([w.mitte[2] + w.halb[2] for w in self.wuerfel] + [TISCH_Z_M]) + 1.0
+            stein = SimWuerfel(neue_id, np.array([x_m, y_m, hoch]), max(masse_m),
+                               kin.rot_z(math.radians(gier_deg)), tuple(float(v) for v in masse_m))
+            self._absetzen(stein)
+            if np.any(stein.enthaelt(self._finger_punkte())):
+                raise ValueError("Der Greifer steht an dieser Stelle; erst wegfahren")
+            self.wuerfel.append(stein)
+            return stein
 
 
 # --- Kameras ------------------------------------------------------------------------------------------------------
@@ -705,9 +791,10 @@ def rendern(t_bk: np.ndarray, wuerfel, intr: dict, groesse: tuple[int, int], far
         bild = np.broadcast_to(FARBE_TISCH, (hoehe, breite, 3)) * np.where(linie, 0.88, 1.0)[..., None]
         bild = np.where(np.isfinite(tiefe)[..., None], bild, 60.0)
     t_kb = kin.invers(t_bk)
-    for tag_id, t_w, kante in wuerfel:
-        h = kante / 2
-        ecken = np.array([(x, y, z, 1.0) for x in (-h, h) for y in (-h, h) for z in (-h, h)]) @ (t_kb @ t_w).T
+    for tag_id, t_w, halb in wuerfel:
+        h = np.broadcast_to(np.asarray(halb, dtype=float), (3,))  # halbe Kanten x, y, z (Würfel: alle gleich)
+        ecken = np.array([(x, y, z, 1.0) for x in (-h[0], h[0]) for y in (-h[1], h[1])
+                          for z in (-h[2], h[2])]) @ (t_kb @ t_w).T
         if np.all(ecken[:, 2] > 0.02):
             uv = ecken[:, :2] / ecken[:, 2:3] * (intr["fx"], intr["fy"]) + (intr["cx"], intr["cy"])
             x0, y0 = np.clip(np.floor(uv.min(axis=0)).astype(int) - 2, 0, (breite, hoehe))
@@ -744,6 +831,9 @@ def rendern(t_bk: np.ndarray, wuerfel, intr: dict, groesse: tuple[int, int], far
         welt_normale = np.eye(3)[achse] @ rw.T
         hell = 0.55 + 0.35 * np.abs(welt_normale @ np.array([0.3, -0.4, 0.87]))
         teil = np.where(seite[..., None], FARBE_HOLZ * hell[..., None], teil)
+        if tag_id >= STEIN_ID_START:  # Jengastein: Oberseite Holz, kein Tag
+            bild[y0:y1, x0:x1] = np.where(oben[..., None], FARBE_HOLZ * 1.05, teil)
+            continue
         if tag_id not in _STICKER:
             _STICKER[tag_id] = _sticker(tag_id)
         st = _STICKER[tag_id]
@@ -878,7 +968,18 @@ def aufbauen(kante_m: float = 0.070, zeitraffer: float = 1.0, wuerfel: list[SimW
         db.ablauf.losgelassen()
         return {"wuerfel": len(neu)}
 
+    def stein(d: dict) -> dict:
+        """Einen Jengastein (Quader ohne Tag) ablegen: {"x_m", "y_m", "gier_deg", optional "masse_m": [l, b, h]}."""
+        masse = tuple(float(v) for v in d.get("masse_m") or JENGA_MASSE_M)
+        if len(masse) != 3 or not all(0.005 <= v <= 0.2 for v in masse):
+            raise ValueError("masse_m: drei Längen zwischen 5 und 200 mm")
+        if db.ablauf.status.get("laeuft") or db.arm.zustand().get("bewegt"):
+            raise arm_mod.BewegungAbgelehnt("erst warten, bis der Arm steht")
+        s = welt.stein_hinzu(float(d["x_m"]), float(d["y_m"]), float(d.get("gier_deg", 0.0)), masse)
+        return {"id": s.id, "mitte_mm": [round(float(v) * 1000, 1) for v in s.mitte]}
+
     db.sim_szene = szene
+    db.sim_stein = stein
     return db, welt
 
 
