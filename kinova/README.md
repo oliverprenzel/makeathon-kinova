@@ -38,7 +38,7 @@ Eure Programme startet ihr in einem zweiten Terminal, ebenfalls im Projektordner
 | `06_eigenes_dashboard.html` | eigene Bedienseite im Browser |
 | `07_bilder_speichern.py` | Farb- und Tiefenbild speichern und ansehen, Bildpunkt umrechnen |
 | `08_eigener_turm.py` | Turm aus den Grundbausteinen bauen und wieder abbauen, ohne Tags |
-| `10_jenga_turm.py` | Jenga-Turm mit beliebig vielen Lagen aus einem Magazin stapeln (`--lagen N`), Magazin und Turm auf Würfeln als Sockel |
+| `10_jenga_turm.py` | Jenga-Turm mit beliebig vielen Lagen (`--lagen N`): Steine liegen beliebig in einer erhöhten Area und werden per Tiefenbild gefunden, der Turm steht auf zwei Würfeln |
 
 ## Mit dem echten Arm verbinden
 
