@@ -169,7 +169,11 @@ ${n.ereignisse.slice(-4).map((e) => `${e.zeit} ${e.text}`).join('\n')}` : '');
   const gesehen = new Set();
   for (const w of (sim && sim.wuerfel) || []) {
     gesehen.add(w.id);
-    if (!simWuerfel[w.id]) { simWuerfel[w.id] = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), holz); szene.add(simWuerfel[w.id]); }
+    if (!simWuerfel[w.id]) {
+      const [b, g, r] = w.farbe_bgr || [];
+      const material = w.farbe_bgr ? new THREE.MeshStandardMaterial({ color: new THREE.Color(r / 255, g / 255, b / 255), roughness: 0.9 }) : holz;
+      simWuerfel[w.id] = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material); szene.add(simWuerfel[w.id]);
+    }
     const m = simWuerfel[w.id]; const k = (w.masse_mm || [w.kante_mm, w.kante_mm, w.kante_mm]).map((v) => v / 1000);
     m.scale.set(...k); m.position.set(...w.mitte_mm.map((v) => v / 1000)); m.rotation.set(0, 0, w.gier_deg * Math.PI / 180);
   }

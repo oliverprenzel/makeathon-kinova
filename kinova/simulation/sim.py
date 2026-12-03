@@ -212,6 +212,7 @@ class SimWuerfel:
     kante_m: float
     r: np.ndarray = field(default_factory=lambda: np.eye(3))  # Lage (z oben, solange er nicht im Greifer hängt)
     masse_m: tuple[float, float, float] | None = None  # Quader: Länge (lokal x), Breite (y), Höhe (z)
+    farbe: tuple[float, float, float] | None = None  # Quader: Farbe BGR 0–255 (Standard Holz)
 
     @property
     def quader(self) -> bool:
@@ -239,6 +240,8 @@ class SimWuerfel:
              "gier_deg": round(self.gier_deg, 1), "kante_mm": round(self.kante_m * 1000, 1)}
         if self.quader:
             d["masse_mm"] = [round(v * 1000, 1) for v in self.masse_m]
+        if self.farbe is not None:
+            d["farbe_bgr"] = [int(v) for v in self.farbe]
         return d
 
 
@@ -415,10 +418,10 @@ class SimWelt:
     def t_ee(self) -> np.ndarray:
         return self.pose @ kin.invers(self.werkzeug)
 
-    def schnappschuss(self) -> tuple[np.ndarray, list[tuple[int, np.ndarray, np.ndarray]]]:
-        """Armpose und Würfel (ID, Matrix, halbe Kantenlängen x/y/z) für die Kameras."""
+    def schnappschuss(self) -> tuple[np.ndarray, list[tuple]]:
+        """Armpose und Würfel (ID, Matrix, halbe Kantenlängen x/y/z, Farbe oder None) für die Kameras."""
         with self.sperre:
-            return self.pose.copy(), [(w.id, w.matrix(), w.halb) for w in self.wuerfel]
+            return self.pose.copy(), [(w.id, w.matrix(), w.halb, w.farbe) for w in self.wuerfel]
 
     def info(self, wahrheit: bool) -> dict:
         with self.sperre:
@@ -732,14 +735,16 @@ class SimWelt:
             self.wuerfel = wuerfel
 
     def stein_hinzu(self, x_m: float, y_m: float, gier_deg: float = 0.0,
-                    masse_m: tuple[float, float, float] = JENGA_MASSE_M) -> SimWuerfel:
+                    masse_m: tuple[float, float, float] = JENGA_MASSE_M,
+                    farbe: tuple[float, float, float] | None = None) -> SimWuerfel:
         """Einen Quader (Jengastein) bei (x, y) senkrecht von oben ablegen: auf den Tisch oder auf das, was dort
         liegt (z. B. einen Würfel als Sockel). Wie ein Magazin an einer festen Greifposition."""
         with self.sperre:
             neue_id = max([w.id for w in self.wuerfel if w.quader] + [STEIN_ID_START - 1]) + 1
             hoch = max([w.mitte[2] + w.halb[2] for w in self.wuerfel] + [TISCH_Z_M]) + 1.0
             stein = SimWuerfel(neue_id, np.array([x_m, y_m, hoch]), max(masse_m),
-                               kin.rot_z(math.radians(gier_deg)), tuple(float(v) for v in masse_m))
+                               kin.rot_z(math.radians(gier_deg)), tuple(float(v) for v in masse_m),
+                               None if farbe is None else tuple(float(v) for v in farbe))
             self._absetzen(stein)
             if np.any(stein.enthaelt(self._finger_punkte())):
                 raise ValueError("Der Greifer steht an dieser Stelle; erst wegfahren")
@@ -791,8 +796,9 @@ def rendern(t_bk: np.ndarray, wuerfel, intr: dict, groesse: tuple[int, int], far
         bild = np.broadcast_to(FARBE_TISCH, (hoehe, breite, 3)) * np.where(linie, 0.88, 1.0)[..., None]
         bild = np.where(np.isfinite(tiefe)[..., None], bild, 60.0)
     t_kb = kin.invers(t_bk)
-    for tag_id, t_w, halb in wuerfel:
+    for tag_id, t_w, halb, *rest in wuerfel:
         h = np.broadcast_to(np.asarray(halb, dtype=float), (3,))  # halbe Kanten x, y, z (Würfel: alle gleich)
+        holz = FARBE_HOLZ if not rest or rest[0] is None else np.asarray(rest[0], dtype=float)
         ecken = np.array([(x, y, z, 1.0) for x in (-h[0], h[0]) for y in (-h[1], h[1])
                           for z in (-h[2], h[2])]) @ (t_kb @ t_w).T
         if np.all(ecken[:, 2] > 0.02):
@@ -830,9 +836,9 @@ def rendern(t_bk: np.ndarray, wuerfel, intr: dict, groesse: tuple[int, int], far
         teil = bild[y0:y1, x0:x1].copy()
         welt_normale = np.eye(3)[achse] @ rw.T
         hell = 0.55 + 0.35 * np.abs(welt_normale @ np.array([0.3, -0.4, 0.87]))
-        teil = np.where(seite[..., None], FARBE_HOLZ * hell[..., None], teil)
-        if tag_id >= STEIN_ID_START:  # Jengastein: Oberseite Holz, kein Tag
-            bild[y0:y1, x0:x1] = np.where(oben[..., None], FARBE_HOLZ * 1.05, teil)
+        teil = np.where(seite[..., None], holz * hell[..., None], teil)
+        if tag_id >= STEIN_ID_START:  # Quader (Jengastein, Platte): Oberseite in seiner Farbe, kein Tag
+            bild[y0:y1, x0:x1] = np.where(oben[..., None], holz * 1.05, teil)
             continue
         if tag_id not in _STICKER:
             _STICKER[tag_id] = _sticker(tag_id)
@@ -975,7 +981,10 @@ def aufbauen(kante_m: float = 0.070, zeitraffer: float = 1.0, wuerfel: list[SimW
             raise ValueError("masse_m: drei Längen zwischen 5 und 200 mm")
         if db.ablauf.status.get("laeuft") or db.arm.zustand().get("bewegt"):
             raise arm_mod.BewegungAbgelehnt("erst warten, bis der Arm steht")
-        s = welt.stein_hinzu(float(d["x_m"]), float(d["y_m"]), float(d.get("gier_deg", 0.0)), masse)
+        farbe = d.get("farbe_bgr")
+        if farbe is not None and (len(farbe) != 3 or not all(0 <= float(v) <= 255 for v in farbe)):
+            raise ValueError("farbe_bgr: drei Werte 0–255 (Blau, Grün, Rot)")
+        s = welt.stein_hinzu(float(d["x_m"]), float(d["y_m"]), float(d.get("gier_deg", 0.0)), masse, farbe)
         return {"id": s.id, "mitte_mm": [round(float(v) * 1000, 1) for v in s.mitte]}
 
     db.sim_szene = szene
