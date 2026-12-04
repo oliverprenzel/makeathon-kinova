@@ -12,13 +12,19 @@ Nachgebildet:
   Beim Loslassen fällt ein Würfel senkrecht auf den Tisch oder auf den Würfel darunter.
 - **Jengasteine:** Quader ohne Tag (Standard 75 × 25 × 15 mm, IDs ab 1000), einzeln abgelegt mit ``/api/sim/stein``
   wie aus einem Magazin. Greifen über Länge oder Breite; beim Loslassen liegt ein Stein auf dem Höchsten, das seine
-  Grundfläche überdeckt (Trennachsentest), und bleibt waagerecht.
+  Grundfläche überdeckt (Trennachsentest), und bleibt waagerecht. Greifen auch mit geneigtem oder waagerechtem
+  Werkzeug (Schließrichtung waagerecht), dann liegen die Polster auf zwei Seitenflächen des Steins.
+- **Schiebestift:** ein Quader mit ``schieber`` (``/api/sim/stein``), im Greifer gehalten. Trifft seine Spitze die
+  Stirnfläche eines Steins und zeigt er entlang dessen Längsachse (±10°), schiebt er den Stein vor sich her. Liegt die
+  Steinmitte danach über nichts mehr, kippt der Stein und fällt. Kein Klemmen: jeder Stein lässt sich schieben, auch
+  einer, der die Lage darüber trägt; die Lagen darüber bleiben liegen.
 - **Kameras:** Farb- und Tiefenbild per Strahlverfolgung, Kinovas Vorgabe-Intrinsik, Nennmaße der Hand-Auge-Kette.
 - **Kollision:** Fingerspitzen oder Flansch im Tisch, Finger in einem Würfel oder der gehaltene Würfel im Tisch/in einem
-  anderen Würfel versetzen den Arm in den Fehlerzustand. Quittieren kann nur der Betreuer (Dashboard der Simulation).
+  anderen Würfel versetzen den Arm in den Fehlerzustand. Dazu Greifergehäuse, Finger, Armband mit Kamera und letztes
+  Handgelenk (Meshes wie ``kollision.py``) gegen Würfel und Steine. Quittieren kann nur der Betreuer (Dashboard der Simulation).
 
-Nicht nachgebildet (Unterschiede zum echten Arbeitsplatz): Kollision der übrigen Glieder mit Würfeln, Umkippen und
-Rutschen, Linsenverzeichnung, Videolatenz, Bewegungsunschärfe, Abweichung der echten Kinematik vom Nennmodell
+Nicht nachgebildet (Unterschiede zum echten Arbeitsplatz): Kollision der übrigen Armglieder mit Würfeln, Umkippen
+(außer dem geschobenen Stein) und Rutschen, Reibung im Turm, Linsenverzeichnung, Videolatenz, Bewegungsunschärfe, Abweichung der echten Kinematik vom Nennmodell
 (≈ 7 mm, siehe kinematik.py) und der Fehler der Hand-Auge-Kette. Erfolg in der Simulation ist kein Nachweis am Arm.
 """
 
@@ -50,6 +56,11 @@ FINGER_DICKE_M = 0.008  # ANNAHME: Fingerpolster außen an der Innenfläche
 FINGER_BREITE_M = 0.022  # Robotiq-2F-85-Polster (Datenblatt: 22 mm)
 FINGER_LAENGE_M = 0.035  # Bereich über dem Spitzenende, der greift
 GREIF_WINKEL_DEG = 20.0  # weicht die Schließrichtung mehr ab, rutscht der Würfel aus den Fingern
+SENKRECHT_DEG = 5.0  # Werkzeugachse so nah an der Senkrechten: Greifen wie bisher (Würfel von oben)
+SCHIEB_WINKEL_DEG = 10.0  # Schiebestift höchstens so schräg zur Längsachse eines Steins, sonst stößt er an
+HAND_GLIEDER = ("robotiq_base", "left_knuckle", "right_knuckle", "left_finger", "right_finger", "left_inner_knuckle",
+                "right_inner_knuckle", "left_finger_tip", "right_finger_tip", "bracelet_link", "spherical_wrist_2_link")
+HAND_RAND_M = 0.0015  # Meshpunkte so weit innerhalb einer Fläche zählen als Kollision (Punkte sind Rastermittel)
 FARBE_HOLZ = np.array([95.0, 160.0, 205.0])  # BGR
 FARBE_TISCH = np.array([108.0, 112.0, 116.0])
 
@@ -213,6 +224,7 @@ class SimWuerfel:
     r: np.ndarray = field(default_factory=lambda: np.eye(3))  # Lage (z oben, solange er nicht im Greifer hängt)
     masse_m: tuple[float, float, float] | None = None  # Quader: Länge (lokal x), Breite (y), Höhe (z)
     farbe: tuple[float, float, float] | None = None  # Quader: Farbe BGR 0–255 (Standard Holz)
+    schieber: bool = False  # Schiebestift: schiebt Steine, wenn er im Greifer hängt
 
     @property
     def quader(self) -> bool:
@@ -242,6 +254,8 @@ class SimWuerfel:
             d["masse_mm"] = [round(v * 1000, 1) for v in self.masse_m]
         if self.farbe is not None:
             d["farbe_bgr"] = [int(v) for v in self.farbe]
+        if self.schieber:
+            d["schieber"] = True
         return d
 
 
@@ -363,6 +377,7 @@ class SimWelt:
             fertig = lief and self._fahrt_takt(dt)
             self._greifer_takt(dt)
             self._gehaltenen_mitfuehren()
+            self._schieben()
             kollision = None if self.fehler else self._kollision_pruefen()
             if kollision is None:
                 self._geduldet = None
@@ -610,6 +625,8 @@ class SimWelt:
         ex = t_ee[:3, 0]
         if self.gehalten is not None:
             return self.gehalten[0], self.gehalten[2], True
+        if t_ee[2, 2] > -math.cos(math.radians(SENKRECHT_DEG)):
+            return self._zwischen_den_fingern_geneigt(t_ee, weite, unten)
         for w in self.wuerfel:
             c = (kin.invers(t_ee) @ np.append(w.mitte, 1.0))[:3]
             hx, hy, hz = w.halb
@@ -628,14 +645,54 @@ class SimWelt:
             if abs(c[1]) > quer - 0.004:  # Polster müssen die Fläche treffen
                 continue
             ueberlappung = min(unten, c[2] + hz) - max(unten - FINGER_LAENGE_M, c[2] - hz)
-            if ueberlappung < 0.008:
+            if ueberlappung < min(0.008, 2 * hz - 0.0005):  # dünne Teile (Schiebestift): ganz überdeckt
                 continue
             if abs(c[0] - kin.GREIFER_MITTE_X_M) + breite / 2 > weite / 2 + 0.001:
                 continue
             return w, breite, sicher
         return None
 
+    def _zwischen_den_fingern_geneigt(self, t_ee: np.ndarray, weite: float,
+                                      unten: float) -> tuple[SimWuerfel, float, bool] | None:
+        """Wie ``_zwischen_den_fingern`` bei geneigtem Werkzeug, nur Quader: Ausdehnung des Quaders entlang der
+        Greiferachsen aus seinen Ecken. Polster (FINGER_BREITE_M quer, FINGER_LAENGE_M entlang der Werkzeugachse) müssen
+        sich mit ihm jeweils mindestens 8 mm überdecken; sicher, wenn eine Quaderachse höchstens GREIF_WINKEL_DEG von der
+        Schließrichtung abweicht und waagerecht liegt (der Stein bleibt beim Anhängen waagerecht)."""
+        inv = kin.invers(t_ee)
+        for w in self.wuerfel:
+            if not w.quader:
+                continue
+            hx, hy, hz = w.halb
+            ecken = np.array([(x, y, z) for x in (-hx, hx) for y in (-hy, hy) for z in (-hz, hz)]) @ w.r.T + w.mitte
+            lokal = np.c_[ecken, np.ones(8)] @ inv[:3].T
+            lo, hi = lokal.min(0), lokal.max(0)
+            breite = float(hi[0] - lo[0])
+            if min(hi[1], FINGER_BREITE_M / 2) - max(lo[1], -FINGER_BREITE_M / 2) < 0.008:
+                continue
+            if min(hi[2], unten) - max(lo[2], unten - FINGER_LAENGE_M) < 0.008:
+                continue
+            mitte_x = 0.5 * float(hi[0] + lo[0])
+            if abs(mitte_x - kin.GREIFER_MITTE_X_M) + breite / 2 > weite / 2 + 0.001:
+                continue
+            ex = t_ee[:3, 0]
+            achsen = [w.r[:, i] for i in range(3)]
+            fluchtend = max(abs(float(a @ ex)) for a in achsen)
+            sicher = abs(ex[2]) < math.sin(math.radians(GREIF_WINKEL_DEG)) and \
+                fluchtend >= math.cos(math.radians(GREIF_WINKEL_DEG))
+            return w, breite, sicher
+        return None
+
     def _greifer_takt(self, dt: float) -> None:
+        """Greifer fortschreiben, in Teilschritten von höchstens 2 % des Hubs: Die Fingerspitzen sinken beim Schließen
+        um 14 mm, ein flaches Teil gerät erst spät zwischen die Polster. Bei langen Takten (Zeitraffer, viele Objekte)
+        schlössen sie sonst in einem Sprung hindurch."""
+        teile = max(1, math.ceil(dt / GREIFER_HUB_S / 0.02))
+        for _ in range(teile):
+            if self._greifer_befehl is None:
+                break
+            self._greifer_teilschritt(dt / teile)
+
+    def _greifer_teilschritt(self, dt: float) -> None:
         befehl = self._greifer_befehl
         if befehl is None:
             return
@@ -705,7 +762,66 @@ class SimWelt:
         w.mitte = np.array([w.mitte[0], w.mitte[1], unterlage + w.halb[2]])
         return unten - unterlage
 
+    # --- Schiebestift ----------------------------------------------------------------------------------------
+    def _schieben(self) -> None:
+        """Hängt ein Schiebestift im Greifer und steckt seine Spitze in der Stirnfläche eines Steins: den Stein entlang
+        seiner Längsachse so weit verschieben, dass sie ihn gerade berührt."""
+        if self.gehalten is None or not self.gehalten[0].schieber:
+            return
+        s = self.gehalten[0]
+        hx, hy, hz = s.halb
+        stirn = np.array([(x, y, z) for x in (-hx, hx) for y in np.linspace(-hy, hy, 3) for z in np.linspace(-hz, hz, 3)])
+        stirn = stirn @ s.r.T + s.mitte
+        for w in self.wuerfel:
+            if w is s or not w.quader or w.schieber:
+                continue
+            innen = w.enthaelt(stirn, rand_m=0.0)
+            if not np.any(innen):
+                continue
+            achse = s.r[:, 0] @ w.r  # Stiftachse im Stein
+            if abs(achse[0]) < math.cos(math.radians(SCHIEB_WINKEL_DEG)):
+                continue  # schräg: Kollision meldet _kollision_pruefen
+            lokal = (stirn[innen] - w.mitte) @ w.r
+            mitte_spitze = lokal.mean(0)
+            if abs(mitte_spitze[1]) > w.halb[1] or abs(mitte_spitze[2]) > w.halb[2]:
+                continue
+            richtung = 1.0 if mitte_spitze[0] < 0 else -1.0  # von der näheren Stirnseite her
+            weg = float(np.max(richtung * lokal[:, 0] + w.halb[0])) + 0.0002
+            w.mitte = w.mitte + richtung * weg * w.r[:, 0]
+            if not self._getragen(w):
+                fall = self._absetzen(w)
+                self.meldung = f"Stein {w.id} kippt aus dem Turm und fällt {fall * 1000:.0f} mm"
+
+    def _getragen(self, w: SimWuerfel) -> bool:
+        """Liegt die Mitte von ``w`` innerhalb seiner Stützfläche (konvexe Hülle aller Stellen der Grundfläche, unter
+        denen etwas liegt, auf dem er aufliegt)? Grundfläche als Raster 15 × 7 abgetastet."""
+        import cv2
+
+        unten = w.mitte[2] - w.halb[2]
+        if unten < TISCH_Z_M + 0.001:
+            return True
+        hx, hy = w.halb[0], w.halb[1]
+        raster = np.array([(x, y, 0.0) for x in np.linspace(-hx, hx, 15) for y in np.linspace(-hy, hy, 7)])
+        punkte = raster @ w.r.T + w.mitte
+        getragen = np.zeros(len(punkte), bool)
+        for andere in self.wuerfel:
+            if andere is w or abs(andere.mitte[2] + andere.halb[2] - unten) > 0.002:
+                continue
+            lokal = (punkte - andere.mitte) @ andere.r
+            getragen |= (np.abs(lokal[:, 0]) <= andere.halb[0]) & (np.abs(lokal[:, 1]) <= andere.halb[1])
+        if getragen.sum() < 3:
+            return False
+        huelle = cv2.convexHull((punkte[getragen, :2] * 1e4).astype(np.float32))
+        return cv2.pointPolygonTest(huelle, (float(w.mitte[0] * 1e4), float(w.mitte[1] * 1e4)), False) >= 0
+
     # --- Kollision ------------------------------------------------------------------------------------------
+    def _hand_punkte(self) -> dict[str, np.ndarray]:
+        frames = kin.greifer_frames(self.t_ee(), self.greifer)
+        f = kin.vorwaerts(self.gelenke)
+        frames["bracelet_link"] = f["bracelet_link"]
+        frames["spherical_wrist_2_link"] = f["spherical_wrist_2_link"]
+        return {n: kollision.glied_punkte(n) @ frames[n][:3, :3].T + frames[n][:3, 3] for n in HAND_GLIEDER}
+
     def _kollision_pruefen(self) -> str | None:
         """Beschreibung der ersten Kollision oder None."""
         finger = self._finger_punkte()
@@ -716,6 +832,20 @@ class SimWelt:
         for w in self.wuerfel:
             if w is not gehalten and np.any(w.enthaelt(finger)):
                 return f"Finger stößt an Würfel {w.id}"
+        nah = [w for w in self.wuerfel if w is not gehalten
+               and float(np.linalg.norm(w.mitte - flansch)) < 0.30 + float(np.linalg.norm(w.halb))]
+        if nah:
+            hand = self._hand_punkte()
+            namen = np.repeat(np.array(list(hand)), [len(p) for p in hand.values()])
+            punkte = np.vstack(list(hand.values()))
+            for w in nah:
+                kugel = float(np.linalg.norm(w.halb))  # nur Punkte in der Hüllkugel genau prüfen
+                in_kugel = np.einsum("ij,ij->i", punkte - w.mitte, punkte - w.mitte) < kugel * kugel
+                if not in_kugel.any():
+                    continue
+                innen = w.enthaelt(punkte[in_kugel], rand_m=HAND_RAND_M)
+                if innen.any():
+                    return f"{namen[in_kugel][innen][0]} stößt an {'Stein' if w.quader else 'Würfel'} {w.id}"
         if gehalten is not None:
             hx, hy, hz = gehalten.halb
             ecken = np.array([(x, y, z) for x in (-hx, hx) for y in (-hy, hy) for z in (-hz, hz)])
@@ -736,7 +866,7 @@ class SimWelt:
 
     def stein_hinzu(self, x_m: float, y_m: float, gier_deg: float = 0.0,
                     masse_m: tuple[float, float, float] = JENGA_MASSE_M,
-                    farbe: tuple[float, float, float] | None = None) -> SimWuerfel:
+                    farbe: tuple[float, float, float] | None = None, schieber: bool = False) -> SimWuerfel:
         """Einen Quader (Jengastein) bei (x, y) senkrecht von oben ablegen: auf den Tisch oder auf das, was dort
         liegt (z. B. einen Würfel als Sockel). Wie ein Magazin an einer festen Greifposition."""
         with self.sperre:
@@ -744,7 +874,7 @@ class SimWelt:
             hoch = max([w.mitte[2] + w.halb[2] for w in self.wuerfel] + [TISCH_Z_M]) + 1.0
             stein = SimWuerfel(neue_id, np.array([x_m, y_m, hoch]), max(masse_m),
                                kin.rot_z(math.radians(gier_deg)), tuple(float(v) for v in masse_m),
-                               None if farbe is None else tuple(float(v) for v in farbe))
+                               None if farbe is None else tuple(float(v) for v in farbe), schieber)
             self._absetzen(stein)
             if np.any(stein.enthaelt(self._finger_punkte())):
                 raise ValueError("Der Greifer steht an dieser Stelle; erst wegfahren")
@@ -975,7 +1105,8 @@ def aufbauen(kante_m: float = 0.070, zeitraffer: float = 1.0, wuerfel: list[SimW
         return {"wuerfel": len(neu)}
 
     def stein(d: dict) -> dict:
-        """Einen Jengastein (Quader ohne Tag) ablegen: {"x_m", "y_m", "gier_deg", optional "masse_m": [l, b, h]}."""
+        """Einen Jengastein (Quader ohne Tag) ablegen: {"x_m", "y_m", "gier_deg", optional "masse_m": [l, b, h],
+        "farbe_bgr", "schieber": true für einen Schiebestift}."""
         masse = tuple(float(v) for v in d.get("masse_m") or JENGA_MASSE_M)
         if len(masse) != 3 or not all(0.005 <= v <= 0.2 for v in masse):
             raise ValueError("masse_m: drei Längen zwischen 5 und 200 mm")
@@ -984,7 +1115,8 @@ def aufbauen(kante_m: float = 0.070, zeitraffer: float = 1.0, wuerfel: list[SimW
         farbe = d.get("farbe_bgr")
         if farbe is not None and (len(farbe) != 3 or not all(0 <= float(v) <= 255 for v in farbe)):
             raise ValueError("farbe_bgr: drei Werte 0–255 (Blau, Grün, Rot)")
-        s = welt.stein_hinzu(float(d["x_m"]), float(d["y_m"]), float(d.get("gier_deg", 0.0)), masse, farbe)
+        s = welt.stein_hinzu(float(d["x_m"]), float(d["y_m"]), float(d.get("gier_deg", 0.0)), masse, farbe,
+                             bool(d.get("schieber", False)))
         return {"id": s.id, "mitte_mm": [round(float(v) * 1000, 1) for v in s.mitte]}
 
     db.sim_szene = szene

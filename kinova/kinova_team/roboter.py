@@ -298,14 +298,20 @@ class Roboter:
         return self._fahren("/api/home/fahren", {})
 
     def fahre_zu(self, x_mm: float | None = None, y_mm: float | None = None, z_mm: float | None = None,
-                 gier_deg: float | None = None, tempo_mm_s: float = 50.0) -> dict:
+                 gier_deg: float | None = None, tempo_mm_s: float = 50.0,
+                 theta_deg: tuple[float, float, float] | None = None) -> dict:
         """Werkzeugpunkt geradlinig auf (x, y, z) fahren; weggelassene Werte bleiben. gier_deg: Werkzeug senkrecht
-        nach unten, Finger schließen entlang dieser Richtung (0° = entlang x). Höchstens 50 mm/s."""
+        nach unten, Finger schließen entlang dieser Richtung (0° = entlang x). theta_deg: statt dessen beliebige
+        Orientierung (θx, θy, θz) wie in ``pose()``, z. B. Werkzeug waagerecht. Höchstens 50 mm/s; Drehungen laufen
+        dabei mit etwa 3 °/s (90° ≈ 30 s)."""
         daten = {"geschw_m_s": tempo_mm_s / 1000.0, "grund": f"{self.team}: fahre_zu"}
         for name, wert in (("x_m", x_mm), ("y_m", y_mm), ("z_m", z_mm)):
             if wert is not None:
                 daten[name] = wert / 1000.0
-        if gier_deg is not None:
+        if theta_deg is not None:
+            daten.update(theta_x_deg=float(theta_deg[0]), theta_y_deg=float(theta_deg[1]),
+                         theta_z_deg=float(theta_deg[2]))
+        elif gier_deg is not None:
             daten["gier_deg"] = gier_deg
         return self._fahren("/api/fahren", daten)
 
@@ -418,14 +424,17 @@ class Roboter:
 
     def sim_stein(self, x_mm: float, y_mm: float, gier_deg: float = 0.0,
                   masse_mm: tuple[float, float, float] | None = None,
-                  farbe_bgr: tuple[int, int, int] | None = None) -> dict:
+                  farbe_bgr: tuple[int, int, int] | None = None, schieber: bool = False) -> dict:
         """Einen Jengastein (Quader ohne Tag, Standard 75 × 25 × 15 mm) bei (x, y) ablegen (nur Simulation). Er
         landet auf dem Tisch oder auf dem, was dort liegt, zum Beispiel einem Würfel als Sockel. gier_deg: Richtung
         der Längsachse. farbe_bgr: eigene Farbe (Blau, Grün, Rot 0–255), sonst Holz; z. B. schwarz für eine
-        Ablageplatte. Liefert ID und Mitte des Steins."""
+        Ablageplatte. schieber=True: ein Schiebestift, der, im Greifer gehalten, Steine entlang ihrer Längsachse
+        schiebt. Liefert ID und Mitte des Steins."""
         daten: dict = {"x_m": x_mm / 1000.0, "y_m": y_mm / 1000.0, "gier_deg": gier_deg}
         if masse_mm is not None:
             daten["masse_m"] = [v / 1000.0 for v in masse_mm]
         if farbe_bgr is not None:
             daten["farbe_bgr"] = [int(v) for v in farbe_bgr]
+        if schieber:
+            daten["schieber"] = True
         return self._anfrage("/api/sim/stein", daten)

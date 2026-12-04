@@ -39,6 +39,7 @@ Eure Programme startet ihr in einem zweiten Terminal, ebenfalls im Projektordner
 | `07_bilder_speichern.py` | Farb- und Tiefenbild speichern und ansehen, Bildpunkt umrechnen |
 | `08_eigener_turm.py` | Turm aus den Grundbausteinen bauen und wieder abbauen, ohne Tags |
 | `10_jenga_turm.py` | Jenga-Turm mit beliebig vielen Lagen (`--lagen N`): Steine liegen beliebig in einer erhöhten Area und werden per Farbbild (dunkler Untergrund) gefunden und per Tiefenbild geprüft, der Turm steht auf zwei Würfeln. Video: `videos/jenga_kinova_6lagen.mp4` |
+| `11_jenga_ziehen.py` | Jenga spielen: Stein mit einem Schiebestift (Holz, 8 × 8 × 100 mm, aus einem Halter) aus dem Turm drücken, mit 30° geneigtem Greifer auf der anderen Seite fassen, herausziehen, über die Area oben auflegen (`--zuege 1:1 2:0`, `--nur-schieben --stift-mm 80`). Video: `videos/jenga_kinova_ziehen.mp4`; Druckmodelle für Stift und Halter: `cad/` (`cad/jenga_cad.py`) |
 
 ## Mit dem echten Arm verbinden
 
@@ -99,7 +100,7 @@ Richtung, in der die Finger schließen (0° = entlang x).
 |---|---|
 | `r.zustand()`, `r.pose()`, `r.gelenke()` | lesen |
 | `r.home()` | Home-Pose anfahren |
-| `r.fahre_zu(x_mm, y_mm, z_mm, gier_deg=None)` | geradlinig zu einem Punkt |
+| `r.fahre_zu(x_mm, y_mm, z_mm, gier_deg=None, theta_deg=None)` | geradlinig zu einem Punkt; `theta_deg=(θx, θy, θz)` für eine beliebige Orientierung, z. B. geneigt |
 | `r.schritt(dx_mm=10)` | kleiner Schritt, höchstens 50 mm und 15° |
 | `r.gelenk(1, 10)` | ein Gelenk drehen |
 | `r.greifer(60)`, `r.oeffnen()`, `r.schliessen()` | Greifer |
@@ -116,7 +117,7 @@ Richtung, in der die Finger schließen (0° = entlang x).
 | `r.stapeln()` | alle Würfel im Arbeitsbereich zu Türmen aus höchstens drei Würfeln stapeln |
 | `r.stopp()` | sofort anhalten |
 | `r.sim_szene(zufall=3)`, `r.sim_szene(wuerfel=[…])` | nur Simulation: Würfel zufällig oder an feste Stellen legen |
-| `r.sim_stein(x_mm, y_mm, gier_deg=0)` | nur Simulation: einen Jengastein (75 × 25 × 15 mm, ohne Tag) ablegen, auf den Tisch oder auf das, was dort liegt |
+| `r.sim_stein(x_mm, y_mm, gier_deg=0, masse_mm=None, farbe_bgr=None, schieber=False)` | nur Simulation: einen Jengastein (75 × 25 × 15 mm, ohne Tag) oder einen anderen Quader ablegen, auf den Tisch oder auf das, was dort liegt; `schieber=True`: Schiebestift, der im Greifer Steine entlang ihrer Achse schiebt |
 
 Die Würfel tragen oben AprilTags der Familie 36h11 mit den IDs 200 bis 205. Die schwarze Kante ist 36 mm lang.
 
